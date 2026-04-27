@@ -1,0 +1,46 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Orbitron:wght@600;700;800&display=swap');
+
+:root {
+  --bg: #07101f;
+  --text: #d7e7ff;
+  --muted: #8fa6c9;
+  --heading: #f8fbff;
+  --cyan: #51f6ff;
+  --glass: rgba(8, 17, 34, 0.68);
+  --glass-border: rgba(176, 240, 255, 0.16);
+  --panel-shadow: 0 24px 80px rgba(0, 0, 0, 0.34);
+  --display: 'Orbitron', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  --body: 'Noto Sans SC', 'Avenir Next', 'Microsoft YaHei UI', sans-serif;
+  font-family: var(--body);
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--bg);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100svh;
+  margin: 0;
+}
+
+#root {
+  min-height: 100svh;
+}
+
+::selection {
+  color: #06101f;
+  background: var(--cyan);
+}
