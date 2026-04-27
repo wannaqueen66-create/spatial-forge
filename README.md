@@ -2,6 +2,8 @@
 
 一个适合部署到 GitHub Pages 的三维互动训练应用，使用 React、TypeScript、Vite、Three.js、React Three Fiber 和 Drei 构建。
 
+Live site: <https://wannaqueen66-create.github.io/spatial-forge/>
+
 ## 功能
 
 - 空间拼装实验室：通过体素网格、投影提示和 3D 旋转训练心智旋转与空间组合。
