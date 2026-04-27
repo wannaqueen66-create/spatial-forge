@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { defaultLanguage } from '../i18n'
 import type { LevelDefinition, ModuleId, ProgressState } from '../types'
 
 const storageKey = 'spatial-playground-progress-v1'
@@ -9,6 +10,7 @@ const defaultProgress: ProgressState = {
   lastModuleId: null,
   soundEnabled: true,
   reducedMotion: false,
+  language: defaultLanguage,
 }
 
 function loadProgress(): ProgressState {

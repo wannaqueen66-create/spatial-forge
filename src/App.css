@@ -32,6 +32,7 @@
   width: min(1180px, calc(100% - 32px));
   margin: 0 auto;
   padding: 28px 0 44px;
+  min-width: 0;
 }
 
 .hero-section {
@@ -40,6 +41,7 @@
   gap: 28px;
   align-items: stretch;
   min-height: 560px;
+  min-width: 0;
 }
 
 .hero-copy,
@@ -64,6 +66,7 @@
   padding: clamp(28px, 6vw, 64px);
   border-radius: 34px;
   overflow: hidden;
+  min-width: 0;
 }
 
 .hero-copy::after {
@@ -137,6 +140,12 @@ button {
   font: inherit;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  transform: none;
+}
+
 .primary-action,
 .ghost-action,
 .card-action,
@@ -205,6 +214,7 @@ button {
   min-height: 520px;
   border-radius: 34px;
   overflow: hidden;
+  min-width: 0;
 }
 
 .visual-loader {
@@ -231,6 +241,7 @@ button {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   margin-top: 18px;
+  min-width: 0;
 }
 
 .module-card {
@@ -242,6 +253,7 @@ button {
   padding: 24px;
   border-radius: 28px;
   overflow: hidden;
+  min-width: 0;
 }
 
 .module-card::after {
@@ -345,16 +357,25 @@ button {
   gap: 18px;
   align-items: center;
   margin-bottom: 18px;
+  min-width: 0;
 }
 
 .module-header h1 {
   font-size: clamp(2.3rem, 5vw, 4.7rem);
 }
 
+.module-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
 .level-layout {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   gap: 18px;
+  min-width: 0;
 }
 
 .level-rail {
@@ -364,6 +385,7 @@ button {
   align-self: start;
   padding: 12px;
   border-radius: 28px;
+  min-width: 0;
 }
 
 .level-pill {
@@ -377,6 +399,7 @@ button {
   color: var(--muted);
   text-align: left;
   background: rgba(255, 255, 255, 0.05);
+  min-width: 0;
 }
 
 .level-pill span {
@@ -402,6 +425,7 @@ button {
 
 .level-main {
   min-width: 0;
+  max-width: 100%;
 }
 
 .level-brief {
@@ -437,10 +461,13 @@ button {
 
 .game-card {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(330px, 0.85fr);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
   gap: 0;
   border-radius: 30px;
   overflow: hidden;
+  align-items: start;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .game-loader {
@@ -471,10 +498,19 @@ button {
 }
 
 .game-stage {
-  min-height: 590px;
+  width: 100%;
+  min-width: 0;
+  height: clamp(430px, 58vh, 640px);
+  min-height: 0;
   background:
     radial-gradient(circle at 48% 42%, rgba(81, 246, 255, 0.12), transparent 35%),
     rgba(4, 10, 22, 0.62);
+}
+
+.game-stage canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .game-panel {
@@ -483,6 +519,11 @@ button {
   gap: 18px;
   padding: 24px;
   border-left: 1px solid var(--glass-border);
+  min-width: 0;
+  max-width: 100%;
+  max-height: clamp(520px, calc(100svh - 220px), 720px);
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .panel-heading {
@@ -494,6 +535,7 @@ button {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
+  min-width: 0;
 }
 
 .coord-chip,
@@ -538,6 +580,7 @@ button {
   color: var(--heading);
   background: rgba(255, 255, 255, 0.055);
   text-align: left;
+  min-width: 0;
 }
 
 .projection-card:disabled {
@@ -576,6 +619,7 @@ button {
 .view-switcher {
   display: grid;
   gap: 10px;
+  min-width: 0;
 }
 
 .move-grid {
@@ -611,13 +655,22 @@ button:focus-visible {
 @media (max-width: 980px) {
   .hero-section,
   .module-grid,
-  .level-layout,
-  .game-card {
+  .level-layout {
     grid-template-columns: 1fr;
+  }
+
+  .game-card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
   }
 
   .module-header {
     grid-template-columns: 1fr;
+  }
+
+  .module-header-actions {
+    justify-content: flex-start;
   }
 
   .hero-section {
@@ -626,17 +679,21 @@ button:focus-visible {
 
   .hero-visual,
   .game-stage {
-    min-height: 430px;
+    height: clamp(360px, 48vh, 500px);
+    min-height: 0;
   }
 
   .level-rail {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(120px, 1fr));
   }
 
   .game-panel {
     border-top: 1px solid var(--glass-border);
     border-left: 0;
+    max-height: none;
+    overflow: visible;
+    width: 100%;
   }
 }
 
@@ -650,19 +707,66 @@ button:focus-visible {
   .hero-copy {
     min-height: 0;
     border-radius: 24px;
+    padding: 24px;
   }
 
   .hero-visual,
   .game-stage {
-    min-height: 360px;
+    height: clamp(300px, 42vh, 380px);
+    min-height: 0;
     border-radius: 24px;
   }
 
-  .projection-options,
-  .view-switcher,
-  .coordinate-grid,
+  .game-card {
+    border-radius: 24px;
+  }
+
+  .game-panel {
+    padding: 18px;
+    gap: 14px;
+  }
+
+  .coordinate-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+  }
+
+  .coord-chip,
+  .move-button,
+  .view-switcher button {
+    min-height: 44px;
+    padding: 0.6rem 0.45rem;
+  }
+
+  .projection-options {
+    display: flex;
+    gap: 12px;
+    margin-inline: -18px;
+    padding: 0 18px 6px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .projection-options .projection-card {
+    flex: 0 0 86%;
+    scroll-snap-align: start;
+  }
+
+  .view-switcher {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .level-rail {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .level-pill {
+    flex: 0 0 210px;
+    scroll-snap-align: start;
   }
 
   .level-brief,
@@ -671,7 +775,39 @@ button:focus-visible {
     flex-direction: column;
   }
 
+  .level-brief {
+    display: grid;
+  }
+
   .control-dock {
     display: grid;
+  }
+
+  .move-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .action-row {
+    margin-top: 16px;
+  }
+
+  .action-row > button {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 420px) {
+  h1 {
+    font-size: clamp(2.75rem, 16vw, 4.4rem);
+  }
+
+  .home-page,
+  .module-page {
+    width: min(100% - 14px, 1180px);
+  }
+
+  .hero-actions > button,
+  .module-header-actions > button {
+    width: 100%;
   }
 }

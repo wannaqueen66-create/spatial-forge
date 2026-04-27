@@ -1,11 +1,5 @@
 import type { ProjectionView, Vec3 } from '../types'
 
-export const viewNames: Record<ProjectionView, string> = {
-  top: '俯视',
-  front: '正视',
-  right: '右视',
-}
-
 export function vecKey(vec: Vec3) {
   return vec.join(',')
 }

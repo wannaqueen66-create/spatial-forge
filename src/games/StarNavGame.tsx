@@ -1,7 +1,8 @@
 import { Line, OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
-import type { CompletionResult, LevelDefinition, StarNavSceneConfig, Vec3 } from '../types'
+import { NebulaLights } from '../components/ScenePrimitives'
+import { localize, t } from '../i18n'
 import {
   addVec,
   calculateScore,
@@ -11,30 +12,44 @@ import {
   toScenePosition,
   vecKey,
 } from '../lib/geometry'
-import { NebulaLights } from '../components/ScenePrimitives'
+import type {
+  CompletionResult,
+  Language,
+  LevelDefinition,
+  StarNavSceneConfig,
+  Vec3,
+} from '../types'
 
 interface GameProps {
+  language: Language
   level: LevelDefinition
   bestScore: number
   onComplete: (result: CompletionResult) => void
 }
 
-const moves: { label: string; delta: Vec3 }[] = [
-  { label: '+X 东', delta: [1, 0, 0] },
-  { label: '-X 西', delta: [-1, 0, 0] },
-  { label: '+Y 升', delta: [0, 1, 0] },
-  { label: '-Y 降', delta: [0, -1, 0] },
-  { label: '+Z 深', delta: [0, 0, 1] },
-  { label: '-Z 近', delta: [0, 0, -1] },
+type Feedback =
+  | { source: 'ui'; key: string; values?: Record<string, string | number> }
+  | { source: 'hint' }
+
+const moveDefinitions: { key: string; delta: Vec3 }[] = [
+  { key: 'nav.moveEast', delta: [1, 0, 0] },
+  { key: 'nav.moveWest', delta: [-1, 0, 0] },
+  { key: 'nav.moveUp', delta: [0, 1, 0] },
+  { key: 'nav.moveDown', delta: [0, -1, 0] },
+  { key: 'nav.moveDeep', delta: [0, 0, 1] },
+  { key: 'nav.moveNear', delta: [0, 0, -1] },
 ]
 
-export function StarNavGame({ level, bestScore, onComplete }: GameProps) {
+export function StarNavGame({ language, level, bestScore, onComplete }: GameProps) {
   const config = level.sceneConfig as StarNavSceneConfig
   const [path, setPath] = useState<Vec3[]>([config.start])
   const [attempts, setAttempts] = useState(0)
   const [hints, setHints] = useState(0)
-  const [startedAt] = useState(() => Date.now())
-  const [message, setMessage] = useState('输入三维移动指令，规划一条不碰障碍的航线。')
+  const [startedAt, setStartedAt] = useState(() => Date.now())
+  const [feedback, setFeedback] = useState<Feedback>({
+    source: 'ui',
+    key: 'nav.initial',
+  })
   const [result, setResult] = useState<CompletionResult | null>(null)
   const current = path[path.length - 1]
 
@@ -44,25 +59,29 @@ export function StarNavGame({ level, bestScore, onComplete }: GameProps) {
     const next = addVec(current, delta)
     if (!inBounds(next, config.bounds)) {
       setAttempts((value) => value + 1)
-      setMessage('越界了。这个方向会飞出训练空间。')
+      setFeedback({ source: 'ui', key: 'nav.outOfBounds' })
       return
     }
 
     if (containsVec(config.obstacles, next)) {
       setAttempts((value) => value + 1)
-      setMessage('碰到碎星障碍，换一条路径。')
+      setFeedback({ source: 'ui', key: 'nav.hitObstacle' })
       return
     }
 
     if (path.length - 1 >= config.moveLimit) {
       setAttempts((value) => value + 1)
-      setMessage('燃料用尽，重置航线后重新规划。')
+      setFeedback({ source: 'ui', key: 'nav.noFuel' })
       return
     }
 
     const nextPath = [...path, next]
     setPath(nextPath)
-    setMessage(`当前坐标：(${next.join(', ')})`)
+    setFeedback({
+      source: 'ui',
+      key: 'nav.current',
+      values: { coord: next.join(', ') },
+    })
 
     if (vecKey(next) === vecKey(config.target)) {
       const nextAttempts = attempts + 1
@@ -76,16 +95,35 @@ export function StarNavGame({ level, bestScore, onComplete }: GameProps) {
       })
       const completion = { score, stars: starsForScore(score) }
       setResult(completion)
-      setMessage('跃迁成功，航线命中目标坐标。')
+      setFeedback({ source: 'ui', key: 'nav.success' })
       onComplete(completion)
     }
+  }
+
+  function undo() {
+    if (result) return
+
+    if (path.length <= 1) {
+      setFeedback({ source: 'ui', key: 'nav.emptyUndo' })
+      return
+    }
+
+    const nextPath = path.slice(0, -1)
+    const restored = nextPath[nextPath.length - 1]
+    setPath(nextPath)
+    setFeedback({
+      source: 'ui',
+      key: 'nav.current',
+      values: { coord: restored.join(', ') },
+    })
   }
 
   function reset() {
     setPath([config.start])
     setAttempts(0)
     setHints(0)
-    setMessage('航线已清空，重新判断坐标方向。')
+    setStartedAt(Date.now())
+    setFeedback({ source: 'ui', key: 'nav.reset' })
     setResult(null)
   }
 
@@ -93,7 +131,7 @@ export function StarNavGame({ level, bestScore, onComplete }: GameProps) {
     if (result) return
 
     setHints((value) => value + 1)
-    setMessage(level.hint)
+    setFeedback({ source: 'hint' })
   }
 
   return (
@@ -108,50 +146,55 @@ export function StarNavGame({ level, bestScore, onComplete }: GameProps) {
 
       <div className="game-panel">
         <div className="panel-heading">
-          <p className="eyebrow">飞船坐标</p>
+          <p className="eyebrow">{t(language, 'nav.coordinate')}</p>
           <h3>({current.join(', ')})</h3>
         </div>
-        <p className="objective">{level.objective}</p>
+        <p className="objective">{localize(level.objective, language)}</p>
 
         <div className="nav-readout">
-          <span>目标 ({config.target.join(', ')})</span>
-          <span>燃料 {Math.max(0, config.moveLimit - (path.length - 1))}</span>
-          <span>障碍 {config.obstacles.length}</span>
+          <span>{t(language, 'nav.target', { target: config.target.join(', ') })}</span>
+          <span>{t(language, 'nav.fuel', { fuel: Math.max(0, config.moveLimit - (path.length - 1)) })}</span>
+          <span>{t(language, 'nav.obstacles', { count: config.obstacles.length })}</span>
         </div>
 
         <div className="move-grid">
-          {moves.map((move) => (
+          {moveDefinitions.map((move) => (
             <button
               type="button"
               className="move-button"
-              key={move.label}
+              key={move.key}
               onClick={() => command(move.delta)}
             >
-              {move.label}
+              {t(language, move.key)}
             </button>
           ))}
         </div>
 
-        <div className="game-status">
-          <p>{message}</p>
-          <div className="stat-strip">
-            <span>步数 {path.length - 1}</span>
-            <span>尝试 {attempts}</span>
-            <span>最佳 {bestScore || '-'}</span>
-          </div>
-          {result ? (
-            <strong>
-              完成：{result.score} 分 / {'★'.repeat(result.stars)}
-            </strong>
-          ) : null}
-        </div>
+        <GameStatus
+          language={language}
+          level={level}
+          feedback={feedback}
+          steps={path.length - 1}
+          attempts={attempts}
+          bestScore={bestScore}
+          result={result}
+        />
 
         <div className="action-row">
           <button className="ghost-action" type="button" onClick={revealHint}>
-            提示
+            {t(language, 'common.hint')}
+          </button>
+          <button
+            className="ghost-action"
+            type="button"
+            onClick={undo}
+            disabled={path.length <= 1 || Boolean(result)}
+            title={path.length <= 1 ? t(language, 'common.disabledUndo') : undefined}
+          >
+            {t(language, 'common.undo')}
           </button>
           <button className="ghost-action" type="button" onClick={reset}>
-            重置航线
+            {t(language, 'nav.resetRoute')}
           </button>
         </div>
       </div>
@@ -198,5 +241,44 @@ function StarNavScene({
         <meshStandardMaterial color="#ffcc4d" emissive="#ff8b3d" emissiveIntensity={0.75} />
       </mesh>
     </group>
+  )
+}
+
+function GameStatus({
+  language,
+  level,
+  feedback,
+  steps,
+  attempts,
+  bestScore,
+  result,
+}: {
+  language: Language
+  level: LevelDefinition
+  feedback: Feedback
+  steps: number
+  attempts: number
+  bestScore: number
+  result: CompletionResult | null
+}) {
+  const message =
+    feedback.source === 'hint'
+      ? localize(level.hint, language)
+      : t(language, feedback.key, feedback.values)
+
+  return (
+    <div className="game-status">
+      <p>{message}</p>
+      <div className="stat-strip">
+        <span>{t(language, 'nav.steps')} {steps}</span>
+        <span>{t(language, 'common.attempts')} {attempts}</span>
+        <span>{t(language, 'common.best')} {bestScore || '-'}</span>
+      </div>
+      {result ? (
+        <strong>
+          {t(language, 'common.complete')}：{result.score} {t(language, 'common.score')} / {'★'.repeat(result.stars)}
+        </strong>
+      ) : null}
+    </div>
   )
 }

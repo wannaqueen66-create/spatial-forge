@@ -1,7 +1,9 @@
-import type { ProjectionView, Vec3 } from '../types'
-import { projectBlocks, viewNames } from '../lib/geometry'
+import { t, viewLabels } from '../i18n'
+import { projectBlocks } from '../lib/geometry'
+import type { Language, ProjectionView, Vec3 } from '../types'
 
 interface ProjectionCardProps {
+  language: Language
   blocks: Vec3[]
   view: ProjectionView
   label?: string
@@ -12,6 +14,7 @@ interface ProjectionCardProps {
 }
 
 export function ProjectionCard({
+  language,
   blocks,
   view,
   label,
@@ -25,9 +28,10 @@ export function ProjectionCard({
   const padding = 8
   const width = projection.width * cellSize + padding * 2
   const height = projection.height * cellSize + padding * 2
+  const viewName = viewLabels[language][view]
   const buttonLabel = label
-    ? `${label} 投影卡片`
-    : `${viewNames[view]}投影参考`
+    ? t(language, 'projection.option', { label })
+    : t(language, 'projection.reference', { view: viewName })
 
   return (
     <button
@@ -39,7 +43,7 @@ export function ProjectionCard({
     >
       <span className="projection-label">
         {label}
-        {revealViewName ? ` ${viewNames[view]}` : ''}
+        {revealViewName ? ` ${viewName}` : ''}
       </span>
       <svg
         className="projection-svg"

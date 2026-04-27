@@ -1,7 +1,9 @@
 import { Edges, OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
-import type { BuildLabSceneConfig, CompletionResult, LevelDefinition, Vec3 } from '../types'
+import { ProjectionCard } from '../components/ProjectionCard'
+import { NebulaLights } from '../components/ScenePrimitives'
+import { localize, t, viewLabels } from '../i18n'
 import {
   calculateScore,
   makeGrid,
@@ -9,35 +11,67 @@ import {
   starsForScore,
   toScenePosition,
   vecKey,
-  viewNames,
 } from '../lib/geometry'
-import { ProjectionCard } from '../components/ProjectionCard'
-import { NebulaLights } from '../components/ScenePrimitives'
+import type {
+  BuildLabSceneConfig,
+  CompletionResult,
+  Language,
+  LevelDefinition,
+  Vec3,
+} from '../types'
 
 interface GameProps {
+  language: Language
   level: LevelDefinition
   bestScore: number
   onComplete: (result: CompletionResult) => void
 }
 
-export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
+type Feedback =
+  | { source: 'ui'; key: string; values?: Record<string, string | number> }
+  | { source: 'hint' }
+
+export function BuildLabGame({ language, level, bestScore, onComplete }: GameProps) {
   const config = level.sceneConfig as BuildLabSceneConfig
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
+  const [history, setHistory] = useState<Set<string>[]>([])
   const [attempts, setAttempts] = useState(0)
   const [hints, setHints] = useState(0)
-  const [startedAt] = useState(() => Date.now())
-  const [message, setMessage] = useState('点亮坐标芯片，或直接点击 3D 网格中的体素。')
+  const [startedAt, setStartedAt] = useState(() => Date.now())
+  const [feedback, setFeedback] = useState<Feedback>({
+    source: 'ui',
+    key: 'build.initial',
+  })
   const [result, setResult] = useState<CompletionResult | null>(null)
+  const grid = makeGrid(config.gridSize)
+  const viewName = viewLabels[language][config.targetView]
 
   function toggleBlock(vec: Vec3) {
     if (result) return
 
-    setSelectedKeys((current) => {
-      const next = new Set(current)
-      const key = vecKey(vec)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
+    const next = new Set(selectedKeys)
+    const key = vecKey(vec)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+
+    setHistory((current) => [...current, new Set(selectedKeys)])
+    setSelectedKeys(next)
+    setFeedback({ source: 'ui', key: 'build.initial' })
+  }
+
+  function undo() {
+    if (result) return
+
+    setHistory((current) => {
+      const previous = current[current.length - 1]
+      if (!previous) {
+        setFeedback({ source: 'ui', key: 'build.emptyUndo' })
+        return current
+      }
+
+      setSelectedKeys(new Set(previous))
+      setFeedback({ source: 'ui', key: 'build.undo' })
+      return current.slice(0, -1)
     })
   }
 
@@ -48,8 +82,14 @@ export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
     setAttempts(nextAttempts)
 
     if (!sameVecSet(selectedKeys, config.solutionBlocks)) {
-      const targetCount = config.solutionBlocks.length
-      setMessage(`还没有吻合。当前点亮 ${selectedKeys.size} 个体素，目标需要 ${targetCount} 个。`)
+      setFeedback({
+        source: 'ui',
+        key: 'build.wrong',
+        values: {
+          current: selectedKeys.size,
+          target: config.solutionBlocks.length,
+        },
+      })
       return
     }
 
@@ -60,15 +100,17 @@ export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
     })
     const completion = { score, stars: starsForScore(score) }
     setResult(completion)
-    setMessage('结构锁定成功，投影与空间体素完全匹配。')
+    setFeedback({ source: 'ui', key: 'build.success' })
     onComplete(completion)
   }
 
   function reset() {
     setSelectedKeys(new Set())
+    setHistory([])
     setAttempts(0)
     setHints(0)
-    setMessage('已重置结构，从底层轮廓重新判断。')
+    setStartedAt(Date.now())
+    setFeedback({ source: 'ui', key: 'build.reset' })
     setResult(null)
   }
 
@@ -76,10 +118,8 @@ export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
     if (result) return
 
     setHints((current) => current + 1)
-    setMessage(level.hint)
+    setFeedback({ source: 'hint' })
   }
-
-  const grid = makeGrid(config.gridSize)
 
   return (
     <section className="game-card">
@@ -98,18 +138,19 @@ export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
 
       <div className="game-panel">
         <div className="panel-heading">
-          <p className="eyebrow">目标投影</p>
-          <h3>{viewNames[config.targetView]}轮廓</h3>
+          <p className="eyebrow">{t(language, 'build.targetProjection')}</p>
+          <h3>{t(language, 'build.projectionTitle', { view: viewName })}</h3>
         </div>
         <ProjectionCard
+          language={language}
           blocks={config.solutionBlocks}
           view={config.targetView}
           revealViewName
           disabled
         />
-        <p className="objective">{level.objective}</p>
+        <p className="objective">{localize(level.objective, language)}</p>
 
-        <div className="coordinate-grid" aria-label="体素坐标选择">
+        <div className="coordinate-grid" aria-label={t(language, 'build.coordPicker')}>
           {grid.map((vec) => {
             const key = vecKey(vec)
             const selected = selectedKeys.has(key)
@@ -128,7 +169,9 @@ export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
         </div>
 
         <GameStatus
-          message={message}
+          language={language}
+          level={level}
+          feedback={feedback}
           attempts={attempts}
           hints={hints}
           bestScore={bestScore}
@@ -137,13 +180,22 @@ export function BuildLabGame({ level, bestScore, onComplete }: GameProps) {
 
         <div className="action-row">
           <button className="primary-action" type="button" onClick={checkAnswer}>
-            校准结构
+            {t(language, 'build.check')}
           </button>
           <button className="ghost-action" type="button" onClick={revealHint}>
-            提示
+            {t(language, 'common.hint')}
+          </button>
+          <button
+            className="ghost-action"
+            type="button"
+            onClick={undo}
+            disabled={history.length === 0 || Boolean(result)}
+            title={history.length === 0 ? t(language, 'common.disabledUndo') : undefined}
+          >
+            {t(language, 'common.undo')}
           </button>
           <button className="ghost-action" type="button" onClick={reset}>
-            重试
+            {t(language, 'common.retry')}
           </button>
         </div>
       </div>
@@ -202,29 +254,38 @@ function BuildScene({
 }
 
 function GameStatus({
-  message,
+  language,
+  level,
+  feedback,
   attempts,
   hints,
   bestScore,
   result,
 }: {
-  message: string
+  language: Language
+  level: LevelDefinition
+  feedback: Feedback
   attempts: number
   hints: number
   bestScore: number
   result: CompletionResult | null
 }) {
+  const message =
+    feedback.source === 'hint'
+      ? localize(level.hint, language)
+      : t(language, feedback.key, feedback.values)
+
   return (
     <div className="game-status">
       <p>{message}</p>
       <div className="stat-strip">
-        <span>尝试 {attempts}</span>
-        <span>提示 {hints}</span>
-        <span>最佳 {bestScore || '-'}</span>
+        <span>{t(language, 'common.attempts')} {attempts}</span>
+        <span>{t(language, 'common.hints')} {hints}</span>
+        <span>{t(language, 'common.best')} {bestScore || '-'}</span>
       </div>
       {result ? (
         <strong>
-          完成：{result.score} 分 / {'★'.repeat(result.stars)}
+          {t(language, 'common.complete')}：{result.score} {t(language, 'common.score')} / {'★'.repeat(result.stars)}
         </strong>
       ) : null}
     </div>

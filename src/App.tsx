@@ -1,8 +1,15 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import './App.css'
 import { levels, moduleMeta } from './data/levels'
+import { localize, t } from './i18n'
 import { useProgress } from './lib/progress'
-import type { CompletionResult, LevelDefinition, ModuleId, ProgressState } from './types'
+import type {
+  CompletionResult,
+  Language,
+  LevelDefinition,
+  ModuleId,
+  ProgressState,
+} from './types'
 
 const HeroScene = lazy(() =>
   import('./components/HeroScene').then((module) => ({ default: module.HeroScene })),
@@ -21,12 +28,6 @@ type Route =
   | { type: 'home' }
   | { type: 'module'; moduleId: ModuleId; levelIndex: number }
 
-const difficultyLabels = {
-  starter: '入门',
-  focus: '进阶',
-  master: '挑战',
-}
-
 function App() {
   const [route, setRoute] = useState<Route>(parseHashRoute)
   const {
@@ -36,6 +37,7 @@ function App() {
     updatePreferences,
     resetProgress,
   } = useProgress()
+  const language = progress.language
 
   useEffect(() => {
     function syncRoute() {
@@ -48,6 +50,10 @@ function App() {
     return () => window.removeEventListener('hashchange', syncRoute)
   }, [])
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [route])
+
   function navigate(hash: string) {
     window.location.hash = hash
   }
@@ -57,24 +63,35 @@ function App() {
     navigate(moduleHash(moduleId, levelIndex ?? firstIncompleteLevelIndex(moduleId, progress)))
   }
 
+  function toggleLanguage() {
+    updatePreferences({ language: language === 'zh' ? 'en' : 'zh' })
+  }
+
   return (
-    <div className={`app-shell ${progress.reducedMotion ? 'reduced-motion' : ''}`}>
+    <div
+      className={`app-shell ${progress.reducedMotion ? 'reduced-motion' : ''}`}
+      lang={language === 'zh' ? 'zh-CN' : 'en'}
+    >
       <div className="cosmic-grid" aria-hidden="true" />
       {route.type === 'home' ? (
         <HomePage
+          language={language}
           progress={progress}
           onOpenModule={openModule}
           onReset={resetProgress}
+          onToggleLanguage={toggleLanguage}
           onToggleMotion={() =>
             updatePreferences({ reducedMotion: !progress.reducedMotion })
           }
         />
       ) : (
         <ModulePage
+          language={language}
           route={route}
           progress={progress}
           onHome={() => navigate('#/')}
           onLevel={(moduleId, levelIndex) => openModule(moduleId, levelIndex)}
+          onToggleLanguage={toggleLanguage}
           onComplete={(level, result) => completeLevel(level, result.score)}
         />
       )}
@@ -83,14 +100,18 @@ function App() {
 }
 
 function HomePage({
+  language,
   progress,
   onOpenModule,
   onReset,
+  onToggleLanguage,
   onToggleMotion,
 }: {
+  language: Language
   progress: ProgressState
   onOpenModule: (moduleId: ModuleId, levelIndex?: number) => void
   onReset: () => void
+  onToggleLanguage: () => void
   onToggleMotion: () => void
 }) {
   const completedCount = levels.filter((level) =>
@@ -104,39 +125,45 @@ function HomePage({
     <main className="home-page">
       <section className="hero-section">
         <div className="hero-copy">
-          <p className="eyebrow">Spatial Playground / GitHub Pages Ready</p>
-          <h1>Spatial Forge</h1>
-          <p className="hero-lede">
-            空间思维游乐场：把空间旋转、三维坐标和投影判断做成三组高可视化挑战。每一关都能拖动观察、即时反馈，并在本地保存进度。
-          </p>
+          <p className="eyebrow">{t(language, 'home.eyebrow')}</p>
+          <h1>{t(language, 'home.title')}</h1>
+          <p className="hero-lede">{t(language, 'home.lede')}</p>
           <div className="hero-actions">
             <button
               className="primary-action"
               type="button"
               onClick={() => onOpenModule(continueTarget.moduleId, continueTarget.levelIndex)}
             >
-              继续挑战
+              {t(language, 'home.continue')}
             </button>
             <button className="ghost-action" type="button" onClick={() => onOpenModule('build-lab', 0)}>
-              从第一关开始
+              {t(language, 'home.startFirst')}
             </button>
           </div>
-          <div className="progress-orb" aria-label={`总进度 ${completionPercent}%`}>
+          <div
+            className="progress-orb"
+            aria-label={t(language, 'home.totalProgress', {
+              percent: completionPercent,
+            })}
+          >
             <span>{completionPercent}%</span>
             <small>
-              {completedCount}/{totalCount} 关完成
+              {t(language, 'home.completedCount', {
+                completed: completedCount,
+                total: totalCount,
+              })}
             </small>
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="发光空间几何体">
+        <div className="hero-visual" aria-label={t(language, 'home.heroVisual')}>
           <Suspense fallback={<VisualLoader />}>
             <HeroScene reducedMotion={progress.reducedMotion} />
           </Suspense>
         </div>
       </section>
 
-      <section className="module-grid" aria-label="训练模块">
+      <section className="module-grid" aria-label={t(language, 'home.modules')}>
         {moduleMeta.map((module) => {
           const moduleLevels = levels.filter((level) => level.moduleId === module.id)
           const moduleCompleted = moduleLevels.filter((level) =>
@@ -151,14 +178,17 @@ function HomePage({
                 </span>
                 <div>
                   <p className="eyebrow">{module.kicker}</p>
-                  <h2>{module.title}</h2>
+                  <h2>{localize(module.title, language)}</h2>
                 </div>
               </div>
-              <p>{module.subtitle}</p>
+              <p>{localize(module.subtitle, language)}</p>
               <div className="module-meta">
-                <span>{module.focus}</span>
+                <span>{localize(module.focus, language)}</span>
                 <span>
-                  {moduleCompleted}/{moduleLevels.length} 已完成
+                  {t(language, 'home.moduleCompleted', {
+                    completed: moduleCompleted,
+                    total: moduleLevels.length,
+                  })}
                 </span>
               </div>
               <div className="mini-progress">
@@ -169,19 +199,24 @@ function HomePage({
                 type="button"
                 onClick={() => onOpenModule(module.id)}
               >
-                进入模块
+                {t(language, 'home.enterModule')}
               </button>
             </article>
           )
         })}
       </section>
 
-      <section className="control-dock" aria-label="设置">
+      <section className="control-dock" aria-label={t(language, 'home.settings')}>
+        <button type="button" onClick={onToggleLanguage}>
+          {t(language, 'common.language')}
+        </button>
         <button type="button" onClick={onToggleMotion}>
-          {progress.reducedMotion ? '开启动态视觉' : '降低动态视觉'}
+          {progress.reducedMotion
+            ? t(language, 'home.enableMotion')
+            : t(language, 'home.reduceMotion')}
         </button>
         <button type="button" onClick={onReset}>
-          清空本地进度
+          {t(language, 'home.resetProgress')}
         </button>
       </section>
     </main>
@@ -189,16 +224,20 @@ function HomePage({
 }
 
 function ModulePage({
+  language,
   route,
   progress,
   onHome,
   onLevel,
+  onToggleLanguage,
   onComplete,
 }: {
+  language: Language
   route: Extract<Route, { type: 'module' }>
   progress: ProgressState
   onHome: () => void
   onLevel: (moduleId: ModuleId, levelIndex: number) => void
+  onToggleLanguage: () => void
   onComplete: (level: LevelDefinition, result: CompletionResult) => void
 }) {
   const module = moduleMeta.find((item) => item.id === route.moduleId) ?? moduleMeta[0]
@@ -223,20 +262,25 @@ function ModulePage({
     <main className="module-page">
       <header className="module-header">
         <button className="ghost-action compact" type="button" onClick={onHome}>
-          返回首页
+          {t(language, 'module.backHome')}
         </button>
         <div>
           <p className="eyebrow">{module.kicker}</p>
-          <h1>{module.title}</h1>
-          <p>{module.subtitle}</p>
+          <h1>{localize(module.title, language)}</h1>
+          <p>{localize(module.subtitle, language)}</p>
         </div>
-        <button className="primary-action compact" type="button" onClick={goNext}>
-          下一关
-        </button>
+        <div className="module-header-actions">
+          <button className="ghost-action compact" type="button" onClick={onToggleLanguage}>
+            {t(language, 'common.language')}
+          </button>
+          <button className="primary-action compact" type="button" onClick={goNext}>
+            {t(language, 'module.nextLevel')}
+          </button>
+        </div>
       </header>
 
       <section className="level-layout">
-        <aside className="level-rail" aria-label="关卡列表">
+        <aside className="level-rail" aria-label={t(language, 'module.levelList')}>
           {moduleLevels.map((item, index) => {
             const isActive = item.id === level.id
             const isDone = progress.completedLevelIds.includes(item.id)
@@ -250,9 +294,10 @@ function ModulePage({
                 onClick={() => onLevel(module.id, index)}
               >
                 <span>0{index + 1}</span>
-                <strong>{item.title}</strong>
+                <strong>{localize(item.title, language)}</strong>
                 <small>
-                  {difficultyLabels[item.difficulty]} {isDone ? ` / ${score} 分` : ''}
+                  {t(language, `difficulty.${item.difficulty}`)}
+                  {isDone ? ` / ${score} ${t(language, 'common.score')}` : ''}
                 </small>
               </button>
             )
@@ -263,19 +308,25 @@ function ModulePage({
           <div className="level-brief">
             <div>
               <p className="eyebrow">
-                Level {levelIndex + 1} / {moduleLevels.length} · {difficultyLabels[level.difficulty]}
+                {t(language, 'module.levelCount', {
+                  current: levelIndex + 1,
+                  total: moduleLevels.length,
+                })}
+                {' · '}
+                {t(language, `difficulty.${level.difficulty}`)}
               </p>
-              <h2>{level.title}</h2>
-              <p>{level.successCondition}</p>
+              <h2>{localize(level.title, language)}</h2>
+              <p>{localize(level.successCondition, language)}</p>
             </div>
             <div className="score-badge">
-              <span>{completed ? '已通关' : '训练中'}</span>
+              <span>{completed ? t(language, 'common.done') : t(language, 'common.training')}</span>
               <strong>{bestScore || '--'}</strong>
             </div>
           </div>
 
           <GameRenderer
             key={level.id}
+            language={language}
             level={level}
             bestScore={bestScore}
             onComplete={(result) => onComplete(level, result)}
@@ -287,42 +338,59 @@ function ModulePage({
 }
 
 function GameRenderer({
+  language,
   level,
   bestScore,
   onComplete,
 }: {
+  language: Language
   level: LevelDefinition
   bestScore: number
   onComplete: (result: CompletionResult) => void
 }) {
   if (level.moduleId === 'build-lab') {
     return (
-      <Suspense fallback={<GameLoader />}>
-        <BuildLabGame level={level} bestScore={bestScore} onComplete={onComplete} />
+      <Suspense fallback={<GameLoader language={language} />}>
+        <BuildLabGame
+          language={language}
+          level={level}
+          bestScore={bestScore}
+          onComplete={onComplete}
+        />
       </Suspense>
     )
   }
 
   if (level.moduleId === 'star-nav') {
     return (
-      <Suspense fallback={<GameLoader />}>
-        <StarNavGame level={level} bestScore={bestScore} onComplete={onComplete} />
+      <Suspense fallback={<GameLoader language={language} />}>
+        <StarNavGame
+          language={language}
+          level={level}
+          bestScore={bestScore}
+          onComplete={onComplete}
+        />
       </Suspense>
     )
   }
 
   return (
-    <Suspense fallback={<GameLoader />}>
-      <PerspectiveGame level={level} bestScore={bestScore} onComplete={onComplete} />
+    <Suspense fallback={<GameLoader language={language} />}>
+      <PerspectiveGame
+        language={language}
+        level={level}
+        bestScore={bestScore}
+        onComplete={onComplete}
+      />
     </Suspense>
   )
 }
 
-function GameLoader() {
+function GameLoader({ language }: { language: Language }) {
   return (
     <div className="game-loader">
       <span />
-      <strong>Loading spatial module...</strong>
+      <strong>{t(language, 'common.loadingModule')}</strong>
     </div>
   )
 }

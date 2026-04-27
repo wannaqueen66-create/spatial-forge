@@ -1,23 +1,25 @@
 import { Edges, OrbitControls } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useState } from 'react'
-import type {
-  CompletionResult,
-  LevelDefinition,
-  PerspectiveSceneConfig,
-  ProjectionView,
-} from '../types'
+import { ProjectionCard } from '../components/ProjectionCard'
+import { NebulaLights } from '../components/ScenePrimitives'
+import { localize, t, viewLabels } from '../i18n'
 import {
   calculateScore,
   starsForScore,
   toScenePosition,
   vecKey,
-  viewNames,
 } from '../lib/geometry'
-import { ProjectionCard } from '../components/ProjectionCard'
-import { NebulaLights } from '../components/ScenePrimitives'
+import type {
+  CompletionResult,
+  Language,
+  LevelDefinition,
+  PerspectiveSceneConfig,
+  ProjectionView,
+} from '../types'
 
 interface GameProps {
+  language: Language
   level: LevelDefinition
   bestScore: number
   onComplete: (result: CompletionResult) => void
@@ -25,25 +27,58 @@ interface GameProps {
 
 type CameraPreset = ProjectionView | 'orbit'
 
-export function PerspectiveGame({ level, bestScore, onComplete }: GameProps) {
+type Feedback =
+  | { source: 'ui'; key: string; values?: Record<string, string | number> }
+  | { source: 'hint' }
+
+interface PerspectiveSnapshot {
+  cameraPreset: CameraPreset
+  selected: string | null
+  attempts: number
+  feedback: Feedback
+}
+
+export function PerspectiveGame({ language, level, bestScore, onComplete }: GameProps) {
   const config = level.sceneConfig as PerspectiveSceneConfig
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('orbit')
   const [selected, setSelected] = useState<string | null>(null)
   const [attempts, setAttempts] = useState(0)
   const [hints, setHints] = useState(0)
-  const [startedAt] = useState(() => Date.now())
-  const [message, setMessage] = useState('先切换视角观察，再选择匹配的投影卡片。')
+  const [startedAt, setStartedAt] = useState(() => Date.now())
+  const [feedback, setFeedback] = useState<Feedback>({
+    source: 'ui',
+    key: 'perspective.initial',
+  })
+  const [history, setHistory] = useState<PerspectiveSnapshot[]>([])
   const [result, setResult] = useState<CompletionResult | null>(null)
+
+  function snapshot(): PerspectiveSnapshot {
+    return {
+      cameraPreset,
+      selected,
+      attempts,
+      feedback,
+    }
+  }
+
+  function changeView(view: CameraPreset) {
+    if (result || view === cameraPreset) return
+
+    setHistory((current) => [...current, snapshot()])
+    setCameraPreset(view)
+    setFeedback({ source: 'ui', key: 'perspective.initial' })
+  }
 
   function choose(optionId: string, view: ProjectionView) {
     if (result) return
 
+    setHistory((current) => [...current, snapshot()])
     setSelected(optionId)
     const nextAttempts = attempts + 1
     setAttempts(nextAttempts)
 
     if (view !== config.correctView) {
-      setMessage('这张投影不吻合。换一个视角再比较轮廓。')
+      setFeedback({ source: 'ui', key: 'perspective.wrong' })
       return
     }
 
@@ -54,23 +89,43 @@ export function PerspectiveGame({ level, bestScore, onComplete }: GameProps) {
     })
     const completion = { score, stars: starsForScore(score) }
     setResult(completion)
-    setMessage('视角匹配成功，空间投影判断正确。')
+    setFeedback({ source: 'ui', key: 'perspective.success' })
     onComplete(completion)
+  }
+
+  function undo() {
+    if (result) return
+
+    setHistory((current) => {
+      const previous = current[current.length - 1]
+      if (!previous) {
+        setFeedback({ source: 'ui', key: 'perspective.emptyUndo' })
+        return current
+      }
+
+      setCameraPreset(previous.cameraPreset)
+      setSelected(previous.selected)
+      setAttempts(previous.attempts)
+      setFeedback({ source: 'ui', key: 'perspective.undo' })
+      return current.slice(0, -1)
+    })
   }
 
   function revealHint() {
     if (result) return
 
     setHints((value) => value + 1)
-    setMessage(level.hint)
+    setFeedback({ source: 'hint' })
   }
 
   function reset() {
     setSelected(null)
     setAttempts(0)
     setHints(0)
+    setHistory([])
+    setStartedAt(Date.now())
     setCameraPreset('orbit')
-    setMessage('已重置选择，重新观察结构。')
+    setFeedback({ source: 'ui', key: 'perspective.reset' })
     setResult(null)
   }
 
@@ -86,10 +141,10 @@ export function PerspectiveGame({ level, bestScore, onComplete }: GameProps) {
 
       <div className="game-panel">
         <div className="panel-heading">
-          <p className="eyebrow">投影判断</p>
-          <h3>{config.prompt}</h3>
+          <p className="eyebrow">{t(language, 'perspective.title')}</p>
+          <h3>{localize(config.prompt, language)}</h3>
         </div>
-        <p className="objective">{level.objective}</p>
+        <p className="objective">{localize(level.objective, language)}</p>
 
         <div className="view-switcher">
           {(['orbit', 'top', 'front', 'right'] as CameraPreset[]).map((view) => (
@@ -97,9 +152,9 @@ export function PerspectiveGame({ level, bestScore, onComplete }: GameProps) {
               type="button"
               className={cameraPreset === view ? 'is-active' : ''}
               key={view}
-              onClick={() => setCameraPreset(view)}
+              onClick={() => changeView(view)}
             >
-              {view === 'orbit' ? '自由观察' : viewNames[view]}
+              {view === 'orbit' ? t(language, 'perspective.freeOrbit') : viewLabels[language][view]}
             </button>
           ))}
         </div>
@@ -107,6 +162,7 @@ export function PerspectiveGame({ level, bestScore, onComplete }: GameProps) {
         <div className="projection-options">
           {config.options.map((option) => (
             <ProjectionCard
+              language={language}
               key={option.id}
               blocks={config.blocks}
               view={option.view}
@@ -118,26 +174,31 @@ export function PerspectiveGame({ level, bestScore, onComplete }: GameProps) {
           ))}
         </div>
 
-        <div className="game-status">
-          <p>{message}</p>
-          <div className="stat-strip">
-            <span>尝试 {attempts}</span>
-            <span>提示 {hints}</span>
-            <span>最佳 {bestScore || '-'}</span>
-          </div>
-          {result ? (
-            <strong>
-              完成：{result.score} 分 / {'★'.repeat(result.stars)}
-            </strong>
-          ) : null}
-        </div>
+        <GameStatus
+          language={language}
+          level={level}
+          feedback={feedback}
+          attempts={attempts}
+          hints={hints}
+          bestScore={bestScore}
+          result={result}
+        />
 
         <div className="action-row">
           <button className="ghost-action" type="button" onClick={revealHint}>
-            提示
+            {t(language, 'common.hint')}
+          </button>
+          <button
+            className="ghost-action"
+            type="button"
+            onClick={undo}
+            disabled={history.length === 0 || Boolean(result)}
+            title={history.length === 0 ? t(language, 'common.disabledUndo') : undefined}
+          >
+            {t(language, 'common.undo')}
           </button>
           <button className="ghost-action" type="button" onClick={reset}>
-            重试
+            {t(language, 'common.retry')}
           </button>
         </div>
       </div>
@@ -186,4 +247,43 @@ function PerspectiveCameraRig({ preset }: { preset: CameraPreset }) {
   }, [camera, preset])
 
   return null
+}
+
+function GameStatus({
+  language,
+  level,
+  feedback,
+  attempts,
+  hints,
+  bestScore,
+  result,
+}: {
+  language: Language
+  level: LevelDefinition
+  feedback: Feedback
+  attempts: number
+  hints: number
+  bestScore: number
+  result: CompletionResult | null
+}) {
+  const message =
+    feedback.source === 'hint'
+      ? localize(level.hint, language)
+      : t(language, feedback.key, feedback.values)
+
+  return (
+    <div className="game-status">
+      <p>{message}</p>
+      <div className="stat-strip">
+        <span>{t(language, 'common.attempts')} {attempts}</span>
+        <span>{t(language, 'common.hints')} {hints}</span>
+        <span>{t(language, 'common.best')} {bestScore || '-'}</span>
+      </div>
+      {result ? (
+        <strong>
+          {t(language, 'common.complete')}：{result.score} {t(language, 'common.score')} / {'★'.repeat(result.stars)}
+        </strong>
+      ) : null}
+    </div>
+  )
 }

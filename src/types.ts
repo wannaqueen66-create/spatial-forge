@@ -2,6 +2,13 @@ export type ModuleId = 'build-lab' | 'star-nav' | 'perspective-studio'
 
 export type Difficulty = 'starter' | 'focus' | 'master'
 
+export type Language = 'zh' | 'en'
+
+export interface LocalizedText {
+  zh: string
+  en: string
+}
+
 export type Vec3 = [number, number, number]
 
 export type ProjectionView = 'top' | 'front' | 'right'
@@ -13,10 +20,10 @@ export type SceneConfig =
 
 export interface ModuleMeta {
   id: ModuleId
-  title: string
+  title: LocalizedText
   kicker: string
-  subtitle: string
-  focus: string
+  subtitle: LocalizedText
+  focus: LocalizedText
   icon: string
   gradient: string
 }
@@ -24,12 +31,12 @@ export interface ModuleMeta {
 export interface LevelDefinition {
   id: string
   moduleId: ModuleId
-  title: string
+  title: LocalizedText
   difficulty: Difficulty
-  objective: string
-  hint: string
+  objective: LocalizedText
+  hint: LocalizedText
   sceneConfig: SceneConfig
-  successCondition: string
+  successCondition: LocalizedText
 }
 
 export interface BuildLabSceneConfig {
@@ -58,7 +65,7 @@ export interface PerspectiveSceneConfig {
   blocks: Vec3[]
   correctView: ProjectionView
   options: PerspectiveOption[]
-  prompt: string
+  prompt: LocalizedText
 }
 
 export interface ProgressState {
@@ -67,6 +74,7 @@ export interface ProgressState {
   lastModuleId: ModuleId | null
   soundEnabled: boolean
   reducedMotion: boolean
+  language: Language
 }
 
 export interface CompletionResult {
